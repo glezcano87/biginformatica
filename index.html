@@ -8130,5 +8130,29 @@ window.BIGSYS_RPT={auditar:auditar, cargarRevisados:cargarRevisados, _rev:functi
 })();
 
 </script>
+<script id="bigsys-antidoble">
+/* Evita registros duplicados por doble clic: mientras una función de guardado está en curso,
+   un segundo llamado se ignora y el botón que la disparó queda deshabilitado. */
+(function(){
+  function proteger(nombre){
+    var f=window[nombre];
+    if(typeof f!=='function'||f.__antidoble) return false;
+    var enCurso=false;
+    var g=async function(){
+      if(enCurso){ console.warn('[antidoble] '+nombre+' ignorado: ya está en curso'); return; }
+      enCurso=true;
+      var ae=document.activeElement, btn=(ae&&ae.tagName==='BUTTON'&&!ae.disabled)?ae:null;
+      if(btn){ btn.disabled=true; btn.setAttribute('aria-busy','true'); }
+      try{ return await f.apply(this,arguments); }
+      finally{ enCurso=false; if(btn){ btn.disabled=false; btn.removeAttribute('aria-busy'); } }
+    };
+    g.__antidoble=true; g.__original=f;
+    window[nombre]=g; return true;
+  }
+  window.bigsysProteger=proteger;
+  ['confirmarAprobar','sV','sC','sP','sG','sEnt','sTq','sT','sSM','guardarPlan','guardarAsiento','guardarPresDesdeGP',
+   'guardarCobro','guardarCobroParcial','guardarRecibo','feSave'].forEach(proteger);
+})();
+</script>
 </body>
 </html>
