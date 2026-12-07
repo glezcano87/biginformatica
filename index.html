@@ -445,7 +445,12 @@ pre{max-width:100%;overflow-x:auto}
   .gp-form{padding:16px}
   .gp-item-row{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px;gap:8px;margin-bottom:10px}
   .gp-item-row>*:first-child{grid-column:1/-1}
-  .gp-item-row .rem-btn{min-height:44px;font-size:20px}
+  .gp-item-row .rem-btn{min-height:44px;font-size:20px;grid-column:1/-1}
+  .gp-item-row{grid-template-rows:none!important}
+  .gp-item-row input,.gp-item-row select{font-size:16px;min-height:46px;padding:10px 12px}
+  .gp-item-row .gpi-costwrap{grid-column:1/-1;gap:8px}
+  .gp-item-row .gpi-costwrap .gpi-mon{width:92px;padding-left:10px;padding-right:6px}
+  .gp-item-row .gpi-costwrap .gpi-costo{font-size:22px!important;font-weight:700;text-align:right;letter-spacing:.3px;min-height:54px;padding:10px 14px}
   .gp-item-row .calc-val{display:flex;align-items:center;justify-content:flex-end;min-height:44px;font-size:15px}
   .gp-total-bar>div[style*="font-size:20px"]{display:none}
   .gp-total-bar{flex-direction:column;align-items:stretch}
@@ -5201,7 +5206,7 @@ function renderGPItems(){
         '<select class="gpi-mon" data-idx="'+i+'" title="Moneda en que te pasa el precio el proveedor">'+
           '<option value="GS"'+((it.mon||gpMoneda)==='GS'?' selected':'')+'>&#8370;</option><option value="USD"'+((it.mon||gpMoneda)==='USD'?' selected':'')+'>US$</option>'+
         '</select>'+
-        '<input type="text" class="gpi-costo" data-idx="'+i+'" placeholder="0" value="'+( it.costo>0 ? ((it.mon||gpMoneda)==='USD' ? it.costo.toLocaleString("es-PY",{maximumFractionDigits:2}) : Math.round(it.costo).toLocaleString("es-PY")) : "")+'" style="text-align:right">'+
+        '<input type="text" class="gpi-costo" inputmode="'+((it.mon||gpMoneda)==='USD'?'decimal':'numeric')+'" autocomplete="off" data-idx="'+i+'" placeholder="0" value="'+( it.costo>0 ? ((it.mon||gpMoneda)==='USD' ? it.costo.toLocaleString("es-PY",{maximumFractionDigits:2}) : Math.round(it.costo).toLocaleString("es-PY")) : "")+'" style="text-align:right">'+
       '</div>'+
       '<select class="gpi-margen" data-idx="'+i+'">'+
         [0,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95].map(function(p){return '<option value="'+p+'"'+(it.margen===p?' selected':'')+'>'+p+'%</option>';}).join('')+
@@ -5231,8 +5236,9 @@ function renderGPItems(){
     });
   });
   cont.querySelectorAll('.gpi-costo').forEach(function(el){
-    el.addEventListener('input',function(){
+    el.addEventListener('input',function(e){
       var idx=parseInt(this.dataset.idx);
+      gpFormatearCostoInput(this,(gpItems[idx].mon||gpMoneda),e.data==='.'||e.inputType==='insertFromPaste');
       gpItems[idx].costo=gpParseCosto(this.value,(gpItems[idx].mon||gpMoneda));
       updateGPRow(idx);
     });
@@ -5244,7 +5250,7 @@ function renderGPItems(){
       try{localStorage.setItem('bi_gp_mon_def',this.value)}catch(e){}
       // reinterpretar lo ya escrito con la nueva moneda (el número tipeado no cambia)
       var inp=cont.querySelector('.gpi-costo[data-idx="'+idx+'"]');
-      if(inp) it.costo=gpParseCosto(inp.value,it.mon);
+      if(inp){ inp.setAttribute('inputmode',it.mon==='USD'?'decimal':'numeric'); gpFormatearCostoInput(inp,it.mon); it.costo=gpParseCosto(inp.value,it.mon); }
       gpActualizarCotizWrap();
       updateGPRow(idx);
     });
@@ -5265,6 +5271,33 @@ function renderGPItems(){
   calcGPres();
 }
 
+// Pone los puntos de miles mientras se escribe (₲: 6500000 -> 6.500.000; US$: 1240,50).
+function gpFormatearCostoInput(el,mon,punto){
+  var v=el.value, pos=el.selectionStart, alFinal=(pos===v.length);
+  var ant=v.slice(0,pos).replace(/\D/g,'').length;
+  var t=v.replace(/[^\d.,]/g,''), ent=t, dec=null;
+  if(mon==='USD'){
+    var ic=t.indexOf(',');
+    if(ic>-1){ ent=t.slice(0,ic); dec=t.slice(ic+1).replace(/[.,]/g,'').slice(0,2); }
+    else{
+      // el punto es decimal solo si se acaba de teclear o pegar (los puntos de miles los pone este mismo formateador)
+      var m=punto?t.match(/^([\d.]*)\.(\d{0,2})$/):null;
+      if(m){ ent=m[1]; dec=m[2]; }
+    }
+  }
+  ent=ent.replace(/\D/g,'').replace(/^0+(?=\d)/,'');
+  var f=ent.replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+  var out=f+(dec!==null?','+dec:'');
+  if(out!==v){
+    el.value=out;
+    var np=out.length;
+    if(!alFinal){
+      var c=0;np=0;
+      while(np<out.length&&c<ant){ if(/\d/.test(out[np]))c++; np++; }
+    }
+    try{el.setSelectionRange(np,np)}catch(e){}
+  }
+}
 function gpParseCosto(txt,mon){
   var t=String(txt||'').trim();
   if(mon==='USD'){
