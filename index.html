@@ -2392,10 +2392,120 @@ function verPresPrev(id){
   var iframePP=gi('presPreviewBody');
   var docPP=iframePP.contentDocument||iframePP.contentWindow.document;
   docPP.open();
-  docPP.write('<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body style="margin:0;padding:0">'+html+'</body></html>');
+  var nombrePP=['Presupuesto',r.descripcion,r.cliente].map(function(x){return String(x||'').replace(/[\\\/:*?"<>|]/g,'').replace(/\s+/g,' ').trim()}).filter(Boolean).join('_').slice(0,120);
+  docPP.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>'+nombrePP.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</title></head><body style="margin:0;padding:0">'+html+'</body></html>');
   docPP.close();
   gi('presPreviewPanel').style.display='block';
   gi('presPreviewPanel').scrollIntoView({behavior:'smooth'});
+}
+
+// ── PDF real (celular y botón Compartir) ─────────────────────────────
+// En iPhone/Android la ventana de impresión no deja ponerle nombre al archivo
+// ni volver al sistema. Acá se arma un PDF de verdad, con el nombre correcto
+// (<title> del documento), y se abre la hoja de compartir del teléfono
+// (Guardar en Archivos, WhatsApp, Mail...). Sin salir del sistema.
+var BI_MOVIL=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/i.test(navigator.platform||navigator.userAgent));
+function biNombreDeHtml(html,def){
+  var m=String(html||'').match(/<title>([^<]*)<\/title>/i);
+  var t=m?m[1].replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#0?39;/g,"'"):'';
+  t=t.replace(/[\\\/:*?"<>|]/g,'').replace(/\s+/g,' ').trim();
+  return t||def||'Big Informática';
+}
+function biCargarScript(url,test){
+  return new Promise(function(ok,err){
+    if(test()){ok();return}
+    var sc=document.createElement('script');sc.src=url;sc.async=true;
+    sc.onload=function(){test()?ok():err(new Error('lib'))};sc.onerror=function(){err(new Error('No se pudo cargar '+url))};
+    document.head.appendChild(sc);
+  });
+}
+function biCargarLibsPdf(){
+  return biCargarScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',function(){return typeof window.html2canvas==='function'})
+    .then(function(){return biCargarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',function(){return window.jspdf&&window.jspdf.jsPDF})});
+}
+// Pasa las imágenes remotas (logo) a datos embebidos para que el PDF siempre las lleve.
+async function biInlineImgs(html){
+  var urls=[],re=/<img[^>]+src=["'](https?:[^"']+)["']/gi,m;
+  while((m=re.exec(html)))if(urls.indexOf(m[1])<0)urls.push(m[1]);
+  for(var i=0;i<urls.length;i++){
+    var u=urls[i],data=null,cand=[u];
+    if(/\/logo\.png(\?|$)/i.test(u))cand.push('logo.png');
+    for(var j=0;j<cand.length&&!data;j++){
+      try{
+        var r=await fetch(cand[j],{cache:'force-cache'});if(!r.ok)continue;
+        var bl=await r.blob();
+        data=await new Promise(function(ok,no){var fr=new FileReader();fr.onload=function(){ok(fr.result)};fr.onerror=no;fr.readAsDataURL(bl)});
+      }catch(e){}
+    }
+    if(data)html=html.split(u).join(data);
+  }
+  return html;
+}
+async function biHtmlAPdf(html,nombre){
+  await biCargarLibsPdf();
+  var ANCHO=718; // A4 (794px) menos 1 cm de margen a cada lado
+  var ifr=document.createElement('iframe');
+  ifr.setAttribute('aria-hidden','true');
+  ifr.style.cssText='position:fixed;left:-12000px;top:0;width:'+ANCHO+'px;height:10px;border:0';
+  document.body.appendChild(ifr);
+  try{
+    var d=ifr.contentDocument;
+    d.open();d.write(await biInlineImgs(html));d.close();
+    var st=d.createElement('style');
+    st.textContent='html,body{margin:0!important;padding:0!important;background:#fff!important;width:'+ANCHO+'px!important}.wrap{max-width:'+ANCHO+'px!important}';
+    d.head.appendChild(st);
+    await new Promise(function(r){esperarImagenes(d,r)});
+    if(d.fonts&&d.fonts.ready){try{await d.fonts.ready}catch(e){}}
+    await new Promise(function(r){setTimeout(r,150)});
+    var body=d.body, total=Math.ceil(Math.max(body.scrollHeight,body.offsetHeight));
+    ifr.style.height=total+'px';
+    var esc=2.5;
+    var canvas=await window.html2canvas(body,{scale:esc,useCORS:true,backgroundColor:'#ffffff',width:ANCHO,height:total,windowWidth:ANCHO,windowHeight:total,logging:false});
+    var J=window.jspdf.jsPDF, pdf=new J({unit:'mm',format:'a4',orientation:'portrait',compress:true});
+    var PW=210, M=10, CW=PW-2*M, CH=297-2*M;               // área útil en mm
+    var pagPx=Math.floor(CH/CW*ANCHO);                      // alto de una página en px de pantalla
+    // puntos de corte "limpios": fin de filas, bloques y párrafos
+    var cortes=[];
+    Array.prototype.forEach.call(d.querySelectorAll('tr,.tot,.firma,.stl,p,h1,h2,h3,.sec,.box'),function(el){
+      var rc=el.getBoundingClientRect();cortes.push(Math.round(rc.bottom+(d.defaultView.pageYOffset||0)))});
+    cortes.sort(function(a,b){return a-b});
+    var ini=0, primera=true, H=total;
+    while(ini<H-1){
+      var fin=Math.min(H,ini+pagPx);
+      if(fin<H){
+        var mejor=0;cortes.forEach(function(c){if(c>ini+pagPx*0.5&&c<=fin&&c>mejor)mejor=c});
+        if(mejor)fin=mejor;
+      }
+      var sl=document.createElement('canvas');sl.width=canvas.width;sl.height=Math.max(1,Math.round((fin-ini)*esc));
+      var cx=sl.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,sl.width,sl.height);
+      cx.drawImage(canvas,0,Math.round(ini*esc),canvas.width,sl.height,0,0,sl.width,sl.height);
+      if(!primera)pdf.addPage();primera=false;
+      pdf.addImage(sl.toDataURL('image/jpeg',0.92),'JPEG',M,M,CW,(fin-ini)/ANCHO*CW,undefined,'FAST');
+      ini=fin;
+    }
+    var blob=pdf.output('blob');
+    return new File([blob],nombre.replace(/\.pdf$/i,'').replace(/[\s.]+$/,'')+'.pdf',{type:'application/pdf'});
+  }finally{
+    if(ifr.parentNode)ifr.parentNode.removeChild(ifr);
+  }
+}
+// Genera el PDF y lo entrega: hoja de compartir si el equipo la soporta; si no, descarga.
+async function biExportarPdf(html,nombre){
+  toast('Generando PDF…','s');
+  var file=await biHtmlAPdf(html,nombre);
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      await navigator.share({files:[file],title:file.name.replace(/\.pdf$/i,'')});
+      return 'compartido';
+    }
+  }catch(e){
+    if(e&&e.name==='AbortError')return 'cancelado';   // cerró la hoja de compartir: se queda en el sistema
+  }
+  var url=URL.createObjectURL(file),a=document.createElement('a');
+  a.href=url;a.download=file.name;document.body.appendChild(a);a.click();
+  setTimeout(function(){document.body.removeChild(a);URL.revokeObjectURL(url)},4000);
+  toast('PDF guardado: '+file.name,'s');
+  return 'descargado';
 }
 
 // Espera a que las imágenes (ej: logo) terminen de cargar antes de imprimir/compartir,
@@ -2414,30 +2524,11 @@ async function compartirPres(){
   var doc=iframe.contentDocument||iframe.contentWindow.document;
   await new Promise(function(resolve){ esperarImagenes(doc, resolve); });
   var html=doc.documentElement.outerHTML;
-  
-  // Try Web Share API (works on mobile)
-  if(navigator.share){
-    try{
-      var blob=new Blob([html],{type:'text/html'});
-      var file=new File([blob],'presupuesto.html',{type:'text/html'});
-      await navigator.share({
-        title:'Presupuesto Big Informática',
-        files:[file]
-      });
-      return;
-    }catch(e){
-      // Fallback si no soporta files
-    }
-  }
-  
-  // Fallback: abrir en nueva pestaña para compartir manualmente
-  var blobUrl=URL.createObjectURL(new Blob([html],{type:'text/html'}));
-  var v=window.open(blobUrl,'_blank');
-  if(!v){
-    // Si bloquea popups, copiar link
-    toast('Activá popups o usá Imprimir / PDF para guardar','e');
-  } else {
-    setTimeout(function(){URL.revokeObjectURL(blobUrl);},5000);
+  try{
+    await biExportarPdf(html, biNombreDeHtml(html,'Presupuesto Big Informática'));
+  }catch(e){
+    console.error(e);
+    toast('No se pudo generar el PDF: '+(e&&e.message||e),'e');
   }
 }
 
@@ -2447,6 +2538,13 @@ async function compartirPres(){
 // contenido del iframe. Al abrir una ventana nueva de verdad, con su propio
 // documento (sin ninguna referencia al CSS/JS de la app), se evita ese lío.
 function abrirEImprimirHtml(html, despues){
+  if(BI_MOVIL){
+    biExportarPdf(html, biNombreDeHtml(html)).then(function(){ if(despues) despues(); }).catch(function(e){
+      console.error(e);
+      toast('No se pudo generar el PDF. Revisá la conexión e intentá de nuevo','e');
+    });
+    return;
+  }
   var w2 = window.open('', '_blank');
   if(!w2){
     toast('Activ\u00e1 las ventanas emergentes (popups) en el navegador para poder imprimir','e');
@@ -2457,6 +2555,8 @@ function abrirEImprimirHtml(html, despues){
   w2.document.close();
   esperarImagenes(w2.document, function(){
     w2.focus();
+    // al terminar (imprimir o cancelar) se cierra la pestaña auxiliar y se vuelve al sistema
+    try{ w2.addEventListener('afterprint', function(){ setTimeout(function(){ try{w2.close()}catch(e){} window.focus(); },300); }); }catch(e){}
     w2.print();
     if(despues) despues();
   });
