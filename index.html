@@ -140,6 +140,20 @@ pre.sql{background:var(--bg);border:1px solid var(--border);border-radius:8px;pa
 .db-dia-tot{display:flex;flex-wrap:wrap;gap:6px 14px;margin-bottom:10px;font-size:12px;color:var(--muted)}
 .db-dia-tot b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
 .db-dia-tot .dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.db-dia-nav{margin-top:12px;border-top:1px solid var(--border);padding-top:12px}
+.db-dia-nav-top{display:flex;align-items:center;gap:10px}
+.db-dia-tit{flex:1;text-align:center;font-weight:600;font-size:14px;color:var(--text)}
+.db-dia-tit small{display:block;font-weight:400;font-size:11px;color:var(--muted);text-transform:capitalize}
+.db-dia-btn{flex:none;width:46px;height:46px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:26px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0 0 3px}
+.db-dia-btn:active{background:rgba(59,130,246,.25)}
+.db-dia-slider{width:100%;margin:10px 0 4px;height:34px;accent-color:#3B82F6;cursor:pointer}
+.db-dia-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 8px}
+.db-dia-kpis>div{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:7px 8px;font-size:11px;color:var(--muted)}
+.db-dia-kpis b{display:block;font-size:13px;color:var(--text);font-variant-numeric:tabular-nums;margin-top:2px}
+.db-dia-mov{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:6px 0;border-top:1px solid rgba(30,51,88,.5);color:var(--muted)}
+.db-dia-mov span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.db-dia-mov b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.db-dia-sin{font-size:12px;color:var(--muted);text-align:center;padding:6px 0}
 .db-panel-h{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
 .db-panel-h .title{font-size:13px;font-weight:600}
 .db-panel-h .link{font-size:11.5px;color:var(--accent2);cursor:pointer;font-weight:500}
@@ -195,6 +209,8 @@ pre.sql{background:var(--bg);border:1px solid var(--border);border-radius:8px;pa
   .fg,.fg2,.fg3{grid-template-columns:1fr}
   .db-grid,.db-grid-3,.db-kpi-row{grid-template-columns:1fr;gap:12px}
   .db-mes-sel{font-size:13px!important;min-height:36px!important;padding:4px 8px!important}
+  .db-dia-kpis{grid-template-columns:1fr 1fr}
+  .db-dia-slider{min-height:44px!important}
   .db-hero{flex-direction:column;text-align:center;padding:20px;gap:12px}
   .db-hero-right{text-align:center}
   .db-hero-right .big{font-size:26px}
@@ -593,6 +609,15 @@ pre{max-width:100%;overflow-x:auto}
         <div class="db-panel-body">
           <div id="dbDiaTot" class="db-dia-tot"></div>
           <div style="position:relative"><canvas id="dbDia" class="db-mini-chart" height="160"></canvas></div>
+          <div id="dbDiaNav" class="db-dia-nav">
+            <div class="db-dia-nav-top">
+              <button type="button" class="db-dia-btn" onclick="dbDiaPaso(-1)" aria-label="Día anterior">&#8249;</button>
+              <div id="dbDiaTit" class="db-dia-tit"></div>
+              <button type="button" class="db-dia-btn" onclick="dbDiaPaso(1)" aria-label="Día siguiente">&#8250;</button>
+            </div>
+            <input type="range" id="dbDiaSlider" class="db-dia-slider" min="1" max="31" value="1" step="1" oninput="dbDiaIr(parseInt(this.value)-1)" aria-label="Elegir día del mes">
+            <div id="dbDiaDet"></div>
+          </div>
           <div id="dbDiaVacio" style="display:none;color:var(--muted);font-size:12px;text-align:center;padding:30px 0">Sin ventas ni compras en este mes</div>
         </div>
       </div>
@@ -2605,7 +2630,7 @@ function usPS(){
 function rG(){var tb=gi('tbG');if(!GD.length){tb.innerHTML=er(6,sb?'No hay gastos fijos registrados.':'\u26a0\ufe0f Conecta Supabase desde Configuracion.');return}tb.innerHTML=GD.map(r=>'<tr><td data-label="Concepto" style="font-weight:500">'+r.concepto+'</td><td data-label="Categor&#237;a"><span class="bx bb">'+(r.categoria||'&#8212;')+'</span></td><td data-label="Frecuencia" style="color:var(--muted);font-size:12px">'+(r.frecuencia||'Mensual')+'</td><td data-label="Monto Mensual" class="mn tr" style="font-weight:600;color:var(--yellow)">\u20b2 '+fmt(r.monto_mensual)+'</td><td data-label="Estado"><span class="bx '+(r.activo?'bg':'bm')+'">'+(r.activo?'Activo':'Inactivo')+'</span>'+(gfVig(r)?'<div style=\"font-size:11px;color:var(--muted);margin-top:3px\">'+gfVig(r)+'</div>':'')+'</td><td data-label="Acciones"><div class="acts"><button class="ib" onclick="edG(\''+r.id+'\')" title="Editar">'+ie()+'</button><button class="ib d" onclick="dlG(\''+r.id+'\')" title="Eliminar">'+it()+'</button></div></td></tr>').join('')}
 function usGF(){var a=gfMes(curMes()),tm=a.reduce((s,r)=>s+r.monto_mensual,0),cats=new Set(GD.map(r=>r.categoria).filter(Boolean));gi('gf0').textContent='\u20b2 '+fmt(tm);gi('gf1').textContent='\u20b2 '+fmt(tm*12);gi('gf2').textContent=a.length;gi('gf3').textContent=cats.size}
 
-var dbBarChart=null,dbDiaChart=null;
+var dbBarChart=null,dbDiaChart=null,dbDiaSt=null;
 function rDash(){
   var cm=curMes(),n=new Date(),prevDate=new Date(n.getFullYear(),n.getMonth()-1,1);
   var pm=prevDate.getFullYear()+'-'+String(prevDate.getMonth()+1).padStart(2,'0');
@@ -2783,8 +2808,14 @@ function rDbDiario(){
     '<span title="Ventas − compras − gastos fijos del mes">Utilidad del mes <b style="color:'+(tU>=0?'#22C55E':'#EF4444')+'">&#8370; '+(tU<0?'−':'')+fmt(Math.abs(tU))+'</b></span>';
   var cv=gi('dbDia'), vacio=gi('dbDiaVacio');
   if(dbDiaChart){dbDiaChart.destroy();dbDiaChart=null}
-  if(tV+tC===0){cv.style.display='none';vacio.style.display='';return}
-  cv.style.display='';vacio.style.display='none';
+  dbDiaSt=null;
+  if(tV+tC===0){cv.style.display='none';vacio.style.display='';gi('dbDiaNav').style.display='none';return}
+  cv.style.display='';vacio.style.display='none';gi('dbDiaNav').style.display='';
+  // día elegido: hoy si es el mes actual; si no, el último día con movimiento
+  var hoy=new Date(), sel=0;
+  if(mes===cur) sel=Math.min(hoy.getDate(),nd)-1;
+  else { for(var k=nd-1;k>=0;k--){ if(vP[k]+vS[k]+cP[k]){sel=k;break} } }
+  dbDiaSt={mes:mes,y:y,mo:mo,nd:nd,vP:vP,vS:vS,cP:cP,uD:uD,sel:sel};
   var labels=[];for(var i=1;i<=nd;i++)labels.push(String(i));
   var tick={color:'#6B85AD',font:{size:10}}, grid={color:'rgba(30,51,88,.4)'};
   dbDiaChart=new Chart(cv,{type:'bar',data:{labels:labels,datasets:[
@@ -2792,13 +2823,35 @@ function rDbDiario(){
     {label:'Ventas · Servicios',data:vS,backgroundColor:'rgba(6,182,212,.85)',stack:'ing',borderRadius:2},
     {label:'Compras',data:cP,backgroundColor:'rgba(239,68,68,.7)',stack:'egr',borderRadius:2},
     {type:'line',label:'Utilidad del día (ventas − compras)',data:uD.map(function(v,i){return (vP[i]+vS[i]+cP[i])?v:null}),spanGaps:true,stack:'util',borderColor:'#3B82F6',backgroundColor:'#3B82F6',borderWidth:2,tension:.25,pointRadius:3,pointHoverRadius:5,fill:false,order:0}]},
+    plugins:[{id:'selDia',beforeDatasetsDraw:function(ch){var st=dbDiaSt;if(!st)return;var a=ch.chartArea,w=a.width/st.nd,x=a.left+w*st.sel,c=ch.ctx;c.save();c.fillStyle='rgba(59,130,246,.18)';c.fillRect(x,a.top,w,a.bottom-a.top);c.restore()}}],
     options:{responsive:true,barPercentage:1,categoryPercentage:.94,interaction:{mode:'index',intersect:false},
+      onClick:function(e,els,ch){var pts=ch.getElementsAtEventForMode(e,'index',{intersect:false},true);if(pts.length)dbDiaIr(pts[0].index)},
       plugins:{legend:{labels:{color:'#6B85AD',font:{size:10},boxWidth:10}},
-        tooltip:{callbacks:{title:function(it){return it.length?(it[0].label+' de '+MES[mo-1]+' '+y):''},
+        tooltip:{enabled:!BI_MOVIL,callbacks:{title:function(it){return it.length?(it[0].label+' de '+MES[mo-1]+' '+y):''},
           label:function(c){return c.parsed.y?c.dataset.label+': ₲ '+(c.parsed.y<0?'−':'')+fmt(Math.abs(c.parsed.y)):null},
           footer:function(it){var i=it[0].dataIndex;return ['Ventas del día: ₲ '+fmt(vP[i]+vS[i]),'Compras del día: ₲ '+fmt(cP[i]),'Utilidad del día: ₲ '+(uD[i]<0?'−':'')+fmt(Math.abs(uD[i]))]}}}},
       scales:{x:{stacked:true,ticks:Object.assign({autoSkip:true,autoSkipPadding:6,maxRotation:0},tick),grid:grid,title:{display:true,text:'Día del mes',color:'#6B85AD',font:{size:10}}},
               y:{stacked:true,beginAtZero:true,grace:'8%',ticks:Object.assign({callback:function(v){return '₲'+fmt(v)}},tick),grid:grid}}}});
+  dbDiaIr(sel);
+}
+function dbDiaPaso(n){ if(dbDiaSt) dbDiaIr(dbDiaSt.sel+n); }
+function dbDiaIr(i){
+  var st=dbDiaSt; if(!st) return;
+  i=Math.max(0,Math.min(st.nd-1,i)); st.sel=i;
+  var DIAS=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  var f=new Date(st.y,st.mo-1,i+1);
+  gi('dbDiaTit').innerHTML=(i+1)+' de '+MES[st.mo-1]+' '+st.y+'<small>'+DIAS[f.getDay()]+'</small>';
+  var sl=gi('dbDiaSlider'); sl.max=st.nd; sl.value=i+1;
+  var u=st.uD[i], ven=st.vP[i]+st.vS[i];
+  var kp=function(t,v,col){return '<div>'+t+'<b'+(col?' style="color:'+col+'"':'')+'>&#8370; '+v+'</b></div>'};
+  var h='<div class="db-dia-kpis">'+kp('Productos',fmt(st.vP[i]),'#22C55E')+kp('Servicios',fmt(st.vS[i]),'#06B6D4')+kp('Compras',fmt(st.cP[i]),'#EF4444')+kp('Utilidad del día',(u<0?'−':'')+fmt(Math.abs(u)),u<0?'#EF4444':(u>0?'#22C55E':''))+'</div>';
+  var pre=st.mes+'-'+String(i+1).padStart(2,'0'), movs=[];
+  VD.forEach(function(r){ if(r.fecha===pre) movs.push(['Venta · '+(r.cliente||'—')+' · '+(r.tipo||'Servicio'),r.monto||0,false]) });
+  CD.forEach(function(r){ if(r.fecha===pre) movs.push(['Compra · '+(r.proveedor||'—')+' · '+(r.tipo||'Servicio'),r.monto||0,true]) });
+  if(!movs.length) h+='<div class="db-dia-sin">Sin movimientos este día</div>';
+  else h+=movs.slice(0,8).map(function(m){return '<div class="db-dia-mov"><span>'+escE(m[0])+'</span><b style="color:'+(m[2]?'#EF4444':'#22C55E')+'">'+(m[2]?'− ':'')+'&#8370; '+fmt(m[1])+'</b></div>'}).join('')+(movs.length>8?'<div class="db-dia-sin">y '+(movs.length-8)+' más</div>':'');
+  gi('dbDiaDet').innerHTML=h;
+  if(dbDiaChart) dbDiaChart.update('none');
 }
 var td=()=>new Date().toISOString().slice(0,10);
 function sf(obj,px){Object.entries(obj).forEach(([k,v])=>{var el=gi(px+k);if(el)el.value=v})}
